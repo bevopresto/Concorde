@@ -63,6 +63,7 @@
     else { raf = 0; if (cv) { cv.remove(); cv = null; g = null; window.removeEventListener('resize', size); } }
   }
 
+  var HEARTS = ['❤', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '🩷', '🩵', '🩶', '💖', '💗', '💓', '💕', '💞', '💘', '💝', '♥'];
   var EFFECTS = { confetti: confetti, fireworks: fireworks, hearts: hearts };
   C.fx = {
     names: ['confetti', 'fireworks', 'hearts'],
@@ -74,6 +75,11 @@
       return true;
     },
     /* a reaction can set one off too */
-    forEmoji: function (e) { return e === '🎉' ? 'confetti' : (e === '🎆' || e === '🎇') ? 'fireworks' : null; }
+    forEmoji: function (e) {
+      e = String(e || '').replace(/\uFE0F/g, '');
+      if (e === '🎉') return 'confetti';
+      if (e === '🎆' || e === '🎇') return 'fireworks';
+      return HEARTS.indexOf(e) >= 0 ? 'hearts' : null;   // any love heart (not the broken one)
+    }
   };
 })();

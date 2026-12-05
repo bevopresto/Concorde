@@ -2,6 +2,13 @@
    Keep the wording friendly: this is for friends, not developers. */
 window.Concorde = window.Concorde || {};
 window.Concorde.changelog = [
+  { v: '0.21.14', d: '2026-12-05', items: [
+    'Fix: in a group chat, long songs and game names no longer push the details panel off the edge. The Add people, Leave and Delete buttons stay inside it, and long lines slide so you can read them.' ] },
+  { v: '0.21.13', d: '2026-11-22', items: [
+    'New: when someone reacts to a message with a heart (❤️ 💖 💜 and the rest), floating hearts drift up the screen, just like /hearts. It plays for you when you add one and for everyone watching when a friend does.' ] },
+  { v: '0.21.12', d: '2026-11-16', items: [
+    'Fix: using Concorde on more than one computer no longer makes your status flip back to Away. Away is now decided across all your devices, and only when none of them has been used for 10 minutes.',
+    'Fix: if Concorde marked you Away by itself, any device you come back to switches you back to Online.' ] },
   { v: '0.21.11', d: '2026-11-15', items: [
     'Fix: when Concorde marks you Away because you stepped out, it now puts you back to Online as soon as you return, even after a restart or if you only click the window.',
     'Better: Away now follows the whole computer, so using a game or other apps no longer counts as stepping away. It still waits 10 minutes.' ] },

@@ -1646,7 +1646,7 @@
     if (imgs.length) stage({ kind: 'image', items: imgs.map(function (x) { return { image: URL.createObjectURL(x), name: x.name || 'Pasted image.png', file: x }; }) });
     else stage({ kind: 'file', file: { name: list[0].name, size: fmtSize(list[0].size), blob: list[0] } });
   }
-  /* Effects. A reaction of 🎉 or 🎆 sets one off (only when you are adding it, never when taking it away). */
+  /* Effects. A reaction of 🎉, 🎆 or any love heart sets one off (only when you are adding it, never when taking it away). */
   function reactFx(messageId, emoji) {
     var fx = C.fx && C.fx.forEmoji(emoji); if (!fx) return;
     var m = state.messages.filter(function (x) { return x.id === messageId; })[0], mine = m && (m.reactions || []).some(function (r) { return r.emoji === emoji && r.mine; });

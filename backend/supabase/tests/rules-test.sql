@@ -388,4 +388,18 @@ set role authenticated; select t_as('00000000-0000-0000-0000-00000000000a');
 select t_assert(not has_function_privilege('anon', 'public.set_activity(text, text)', 'execute'), 'signed-out people cannot call set_activity');
 reset role;
 
+-- ---- away across devices
+set role authenticated; select t_as('00000000-0000-0000-0000-00000000000a');
+select t_assert(public.quiet_seconds() > 100000, 'nobody has been active yet, so it reads as very quiet');
+select public.touch_active();
+select t_assert(public.quiet_seconds() < 5, 'after a device reports in, quiet time is near zero');
+select t_assert((select count(*) from public.device_active) = 0, 'the activity table itself cannot be read directly');
+update public.profiles set status = 'away', status_auto = true where id = '00000000-0000-0000-0000-00000000000a';
+reset role;
+select t_assert((select status = 'away' and status_auto from public.profiles where id = '00000000-0000-0000-0000-00000000000a'), 'automatic Away is remembered on the account');
+set role authenticated; select t_as('00000000-0000-0000-0000-00000000000b');
+select t_assert(public.quiet_seconds() > 100000, 'one person''s activity does not count for another');
+select t_assert(not has_function_privilege('anon', 'public.touch_active()', 'execute') and not has_function_privilege('anon', 'public.quiet_seconds()', 'execute'), 'signed-out people cannot call them');
+reset role;
+
 \echo ALL-CHECKS-RAN

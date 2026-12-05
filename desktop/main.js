@@ -57,7 +57,8 @@ function createWindow() {
 }
 
 /* ---------- tray ---------- */
-function trayImage() { return img(update.available ? 'tray-update.png' : st.mention ? 'tray-mention.png' : st.unread ? 'tray-unread.png' : 'tray.png'); }
+/* On a Mac the menu bar wants a plain one-colour shape (a "template" image) that macOS tints to suit the bar. Alerts show as text next to it. */
+function trayImage() { if (process.platform === 'darwin') { const i = img('trayTemplate.png'); i.setTemplateImage(true); return i; } return img(update.available ? 'tray-update.png' : st.mention ? 'tray-mention.png' : st.unread ? 'tray-unread.png' : 'tray.png'); }
 function sendCmd(c) { showWindow(); if (win) win.webContents.send('desktop:cmd', c); }
 function buildTrayMenu() {
   const STAT = [['online', 'Online'], ['away', 'Away'], ['dnd', 'Do not disturb'], ['invisible', 'Appear offline']];
@@ -66,7 +67,7 @@ function buildTrayMenu() {
     ...STAT.map(([v, l]) => ({ label: l, type: 'radio', checked: st.status === v, click: () => win && win.webContents.send('desktop:cmd', { type: 'status', value: v }) })),
     { type: 'separator' },
     { label: 'Mute notifications', type: 'checkbox', checked: st.muted, click: () => win && win.webContents.send('desktop:cmd', { type: 'mute' }) },
-    { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (mi) => app.setLoginItemSettings({ openAtLogin: mi.checked, args: ['--hidden'] }) },
+    { label: process.platform === 'darwin' ? 'Start when I log in' : 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (mi) => app.setLoginItemSettings({ openAtLogin: mi.checked, args: ['--hidden'] }) },
     { type: 'separator' }
   ];
   items.push({ label: update.checking ? 'Checking for updates…' : 'Check for updates', enabled: !update.checking && !update.installing, click: manualCheck });
@@ -79,6 +80,7 @@ function refreshTray() {
   tray.setImage(trayImage());
   const bits = ['Concorde']; if (st.mention) bits.push('you were mentioned'); else if (st.unread) bits.push(st.unread + ' unread'); if (update.available) bits.push('update ready');
   tray.setToolTip(bits.join(' · '));
+  if (process.platform === 'darwin') tray.setTitle(st.mention ? ' @' : st.unread ? ' ' + st.unread : update.available ? ' ↑' : '');
   tray.setContextMenu(buildTrayMenu());
   if (win && process.platform === 'win32') {
     const o = update.available && !st.mention && !st.unread ? 'badge-update.png' : st.mention ? 'badge-mention.png' : st.unread ? 'badge-unread.png' : null;

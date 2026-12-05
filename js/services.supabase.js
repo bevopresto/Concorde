@@ -93,7 +93,7 @@
   function toPerson(r) {
     var st = r.status;
     if (r.id !== myId) st = (st === 'invisible' || !present[r.id]) ? 'offline' : st;
-    return { id: pid(r.id), name: r.name, c1: r.c1, c2: r.c2, status: st, note: r.status_text || '', act: (r.activity_at && (r.activity_game || r.activity_music)) ? { g: r.activity_game || '', m: r.activity_music || '', at: new Date(r.activity_at).getTime() } : null, avatar: r.avatar_path ? publicUrl('avatars', r.avatar_path, r._v) : null, _row: r };
+    return { id: pid(r.id), name: r.name, c1: r.c1, c2: r.c2, status: st, statusAuto: !!r.status_auto, note: r.status_text || '', act: (r.activity_at && (r.activity_game || r.activity_music)) ? { g: r.activity_game || '', m: r.activity_music || '', at: new Date(r.activity_at).getTime() } : null, avatar: r.avatar_path ? publicUrl('avatars', r.avatar_path, r._v) : null, _row: r };
   }
   function putPerson(r) {
     var key = pid(r.id), p = toPerson(r), cur = D.people[key];
@@ -506,10 +506,17 @@
     unsubscribe(); stopInvitePoll(); stopSweep();
     return Promise.resolve(S.leaveCall()).catch(function () {}).then(function () { return sb.auth.signOut(); }).catch(function () {}).then(function () { clearAll(); emit('conversations'); });
   };
-  S.setStatus = function (status) {
-    var me = D.people.you; me.status = status; emit('conversations');
-    if (signedIn) sb.from('profiles').update({ status: status }).eq('id', myId).then(function () {});
+  /* auto = Concorde chose Away for you (not you), which any of your devices may undo when you come back. */
+  S.setStatus = function (status, auto) {
+    var me = D.people.you, isAuto = !!auto && status === 'away'; me.status = status; me.statusAuto = isAuto; emit('conversations');
+    if (signedIn) sb.from('profiles').update({ status: status, status_auto: isAuto }).eq('id', myId).then(function () {});
     return Promise.resolve(me);
+  };
+  /* Several devices, one status: devices say "I'm being used" and ask "has any device been used lately?" */
+  S.touchActive = function () { if (signedIn) sb.rpc('touch_active').then(function () {}, function () {}); };
+  S.quietSeconds = function () {
+    if (!signedIn) return Promise.resolve(1e9);
+    return sb.rpc('quiet_seconds').then(function (r) { return r.error || typeof r.data !== 'number' ? 0 : r.data; }, function () { return 0; });
   };
   S.updateProfile = function (patch) {
     var me = D.people.you, upd = {}, work = Promise.resolve();

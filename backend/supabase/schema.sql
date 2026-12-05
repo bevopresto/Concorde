@@ -941,3 +941,30 @@ begin
 end $$;
 revoke all on function public.set_activity(text, text) from public, anon;
 grant execute on function public.set_activity(text, text) to authenticated;
+
+-- ============ 0.21.12: Away that works across several devices ============
+-- Each device that is actually being used reports in every minute. A device only marks you Away if NO device has been used lately,
+-- and Away that Concorde set itself (not you) is remembered, so any device can undo it when you come back.
+alter table public.profiles add column if not exists status_auto boolean not null default false;
+
+create table if not exists public.device_active (
+  id uuid primary key references public.profiles(id) on delete cascade,
+  at timestamptz not null default now()
+);
+alter table public.device_active enable row level security;   -- no policies: only the two functions below can touch it
+
+create or replace function public.touch_active() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.device_active (id, at) values (auth.uid(), now())
+  on conflict (id) do update set at = now();
+end $$;
+
+create or replace function public.quiet_seconds() returns integer
+language sql security definer set search_path = public stable as $$
+  select coalesce((select extract(epoch from now() - at)::integer from public.device_active where id = auth.uid()), 1000000000);
+$$;
+revoke all on function public.touch_active() from public, anon;
+revoke all on function public.quiet_seconds() from public, anon;
+grant execute on function public.touch_active() to authenticated;
+grant execute on function public.quiet_seconds() to authenticated;

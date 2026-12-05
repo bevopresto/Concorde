@@ -106,9 +106,11 @@
     },
     signOut: function () { return wait(100).then(function () { call = null; clearInterval(speakTimer); }); },
     /* status is 'online', 'away', 'dnd' (do not disturb) or 'invisible' (friends see you as offline, everything still works for you). */
-    setStatus: function (status) {
-      me.status = status; emit('conversations'); return Promise.resolve(me);
+    setStatus: function (status, auto) {
+      me.status = status; me.statusAuto = !!auto && status === 'away'; emit('conversations'); return Promise.resolve(me);
     },
+    touchActive: function () {},
+    quietSeconds: function () { return Promise.resolve(1e9); },
     getPersonVolume: function (id) { return +(U_store().get('vol.p.' + id, 100)); },
     setPersonVolume: function (id, pct) { U_store().set('vol.p.' + id, Math.max(0, Math.min(300, Math.round(+pct)))); },
     updateProfile: function (patch) {

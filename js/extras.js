@@ -320,21 +320,29 @@
   function setStatus(s, auto) {
     var me = S.getCurrentUser();
     if (me.status === s) return;
-    if (!auto) setAuto(false);
-    S.setStatus(s).then(function () { U.renderMe(); U.renderDetails(); if (!auto) toast(s === 'invisible' ? 'Friends will see you as offline.' : s === 'dnd' ? 'Do not disturb is on. Quiet skies.' : 'You are ' + U.statusText(s).toLowerCase() + '.'); });
+    S.setStatus(s, auto).then(function () { U.renderMe(); U.renderDetails(); if (!auto) toast(s === 'invisible' ? 'Friends will see you as offline.' : s === 'dnd' ? 'Do not disturb is on. Quiet skies.' : 'You are ' + U.statusText(s).toLowerCase() + '.'); });
   }
 
   /* ---------- Auto-away when idle ---------- */
-  /* idle.auto remembers that Concorde (not you) set Away, even across a restart, so it can undo it. */
-  var idle = { t: null, auto: U.store.get('idleAuto', 'off') === 'on', ms: 10 * 60 * 1000, sys: false };
-  function setAuto(v) { idle.auto = v; try { U.store.set('idleAuto', v ? 'on' : 'off'); } catch (e) { /* ignore */ } }
+  /* Several devices can share one account, so "Away" is decided by the whole account:
+     - every device being used tells the server, at most once a minute;
+     - a device only marks you Away when NO device has been used for the full time;
+     - Away that Concorde set (not you) is flagged, so whichever device you come back to can undo it. */
+  var idle = { t: null, ms: 10 * 60 * 1000, sys: false, beat: 0, check: 0 };
+  function beat() { var n = Date.now(); if (n - idle.beat > 60000) { idle.beat = n; try { S.touchActive(); } catch (e) { /* ignore */ } } }
   function wake() {
-    if (idle.auto && S.getCurrentUser().status === 'away') { setAuto(false); setStatus('online', true); toast('Welcome back. You are online again.'); }
+    var me = S.getCurrentUser();
+    if (me && me.status === 'away' && me.statusAuto) { setStatus('online', true); toast('Welcome back. You are online again.'); }
+    beat();
     clearTimeout(idle.t);
     if (st.autoAway && !idle.sys) idle.t = setTimeout(goIdle, idle.ms);
   }
   function goIdle() {
-    if (st.screen === 'app' && st.autoAway && S.getCurrentUser().status === 'online') { setAuto(true); setStatus('away', true); toast('You look away, so Concorde marked you Away.'); }
+    if (!(st.screen === 'app' && st.autoAway && S.getCurrentUser().status === 'online')) return;
+    var go = function () { if (S.getCurrentUser().status === 'online') { setStatus('away', true); toast('You look away, so Concorde marked you Away.'); } };
+    if (idle.simulated) { go(); return; }
+    var n = Date.now(); if (n - idle.check < 45000) return; idle.check = n;
+    S.quietSeconds().then(function (q) { if (q * 1000 >= idle.ms - 30000) go(); });
   }
   /* In the desktop app the whole computer's idle time decides (so playing a game or using other windows is not "away"). */
   U.sysIdle = function (sec) {
@@ -342,7 +350,7 @@
     if (idle.simulated) return;
     var me = S.getCurrentUser(); if (!me || st.screen !== 'app') return;
     if (st.autoAway && sec * 1000 >= idle.ms) { if (me.status === 'online') goIdle(); }
-    else if (sec < 30 && idle.auto && me.status === 'away') wake();
+    else if (sec < 30) { if (me.status === 'away' && me.statusAuto) wake(); else beat(); }
   };
   ['mousemove', 'keydown', 'mousedown', 'touchstart', 'wheel', 'focus', 'visibilitychange'].forEach(function (e) {
     (e === 'focus' ? window : document).addEventListener(e, function (ev) {
