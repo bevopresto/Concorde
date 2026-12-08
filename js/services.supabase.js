@@ -27,6 +27,7 @@
   var net = { online: navigator.onLine !== false, reconnecting: false };
   var present = {};                                   // who is online right now (realtime presence)
   var urlCache = {};                                  // storage path -> loadable url
+  var urlAt = {}, loadedAt = {}, URL_FRESH = 5 * 60 * 60 * 1000;   // links last 6 hours, so renew after 5
   var msgs = {}, loaded = {}, pendingByClient = {};   // conversation id -> live message array
   var invites = [], tower = [];
   var channels = [];
@@ -37,7 +38,7 @@
   function clearAll() {
     Object.keys(D.people).forEach(function (k) { delete D.people[k]; });
     D.conversations.length = 0; invites.length = 0; tower.length = 0;
-    msgs = {}; loaded = {}; pendingByClient = {}; present = {}; urlCache = {}; typingCh = null;
+    msgs = {}; loaded = {}; loadedAt = {}; urlAt = {}; pendingByClient = {}; present = {}; urlCache = {}; typingCh = null;
     hooks.reset.forEach(function (fn) { fn(); });
     myId = null; signedIn = false; isOwnerFlag = false; viewing = null;
     D.people.you = { id: 'you', name: '', c1: '#7C5CFA', c2: '#E0549F', status: 'offline', avatar: null };
@@ -113,10 +114,10 @@
 
   /* ---------------------------------------------------------------- storage urls */
   function signPaths(paths) {
-    var need = paths.filter(function (p) { return p && !urlCache[p]; });
+    var need = paths.filter(function (p) { return p && (!urlCache[p] || (urlAt[p] && Date.now() - urlAt[p] > URL_FRESH)); });
     if (!need.length) return Promise.resolve();
     return sb.storage.from('attachments').createSignedUrls(need, 21600).then(function (r) {
-      (r.data || []).forEach(function (x) { if (x.signedUrl) urlCache[x.path] = x.signedUrl; });
+      (r.data || []).forEach(function (x) { if (x.signedUrl) { urlCache[x.path] = x.signedUrl; urlAt[x.path] = Date.now(); } });
     }).catch(function () { /* images just stay blank until the next load */ });
   }
   function pathsOf(row) {
@@ -172,7 +173,7 @@
   function sortConvs() { D.conversations.sort(function (a, b) { return (b._lastAt || 0) - (a._lastAt || 0); }); }
 
   function loadHistory(id) {
-    if (loaded[id]) return Promise.resolve(msgs[id]);
+    if (loaded[id] && Date.now() - (loadedAt[id] || 0) < URL_FRESH) return Promise.resolve(msgs[id]);
     return sb.from('messages').select('*, reactions(emoji,user_id)').eq('conversation_id', id).order('created_at', { ascending: false }).limit(500).then(function (r) {
       if (r.error) throw r.error;
       var rows = r.data.reverse(), paths = []; rows.forEach(function (x) { paths = paths.concat(pathsOf(x)); });
@@ -180,7 +181,7 @@
         var list = msgs[id] = msgs[id] || [], keep = list.filter(function (m) { return m._local; });
         list.length = 0; rows.forEach(function (x) { list.push(mapMsg(x)); });
         keep.forEach(function (m) { if (!list.some(function (x) { return x.id === m.id; })) list.push(m); });
-        loaded[id] = true; return list;
+        loaded[id] = true; loadedAt[id] = Date.now(); return list;
       });
     }).catch(function (e) { throw wrapErr(e, 'unknown', 'Couldn’t load this chat. Try again in a moment.'); });
   }
@@ -408,14 +409,14 @@
   }
   S.libraryGifs = function () { return libGifs.slice(); };
   S.sounds = function () { return clips.slice(); };
-  function safeName(f, ext) { return Date.now() + '-' + String(f.name || 'file').replace(/[^\w.-]+/g, '_').slice(-40).replace(/\.[^.]*$/, '') + ext; }
+  function libName(f, ext) { return Date.now() + '-' + String(f.name || 'file').replace(/[^\w.-]+/g, '_').slice(-40).replace(/\.[^.]*$/, '') + ext; }
   S.addLibraryGif = function (name, file, w, h) {
     name = String(name || '').trim().slice(0, 40);
     if (!isOwnerFlag) return Promise.resolve({ ok: false, error: 'Only the owner can add GIFs.' });
     if (!name) return Promise.resolve({ ok: false, error: 'Give it a name.' });
     if (!/^image\/(gif|webp|png|jpeg)$/.test(file.type)) return Promise.resolve({ ok: false, error: 'Use a GIF, WebP, PNG or JPEG.' });
     if (file.size > 3000000) return Promise.resolve({ ok: false, error: 'That file is over 3 MB.' });
-    var path = safeName(file, file.type === 'image/gif' ? '.gif' : file.type === 'image/webp' ? '.webp' : file.type === 'image/png' ? '.png' : '.jpg');
+    var path = libName(file, file.type === 'image/gif' ? '.gif' : file.type === 'image/webp' ? '.webp' : file.type === 'image/png' ? '.png' : '.jpg');
     return uploadTo('gifs', path, file).then(function () { return sb.from('gif_library').insert({ name: name, path: path, w: w || 200, h: h || 200, created_by: myId }); }).then(function (r) {
       if (r.error) return { ok: false, error: 'Couldn’t save it. Try again.' };
       return loadLibrary().then(function () { emit('library'); return { ok: true }; });
@@ -434,7 +435,7 @@
     if (!name) return Promise.resolve({ ok: false, error: 'Give it a name.' });
     if (!/^audio\//.test(file.type)) return Promise.resolve({ ok: false, error: 'Use an audio file (MP3, WAV or OGG).' });
     if (file.size > 600000) return Promise.resolve({ ok: false, error: 'Keep it under 600 KB (about 10 seconds).' });
-    var path = safeName(file, '.' + ((/audio\/(mpeg|mp3)/.test(file.type) && 'mp3') || (/wav/.test(file.type) && 'wav') || (/ogg/.test(file.type) && 'ogg') || 'm4a'));
+    var path = libName(file, '.' + ((/audio\/(mpeg|mp3)/.test(file.type) && 'mp3') || (/wav/.test(file.type) && 'wav') || (/ogg/.test(file.type) && 'ogg') || 'm4a'));
     return uploadTo('sounds', path, file).then(function () { return sb.from('sounds').insert({ name: name, emoji: String(emoji || '🔊').trim().slice(0, 8) || '🔊', path: path, created_by: myId }); }).then(function (r) {
       if (r.error) return { ok: false, error: 'Couldn’t save it. Try again.' };
       return loadLibrary().then(function () { emit('library'); return { ok: true }; });
@@ -572,8 +573,12 @@
       });
     }).catch(function () { return 0; });
   }
-  function startSweep() { stopSweep(); sweepFirst = setTimeout(function () { sweepFiles(0); }, 25000); sweepTimer = setInterval(function () { sweepFiles(0); }, 30 * 60 * 1000); }
-  function stopSweep() { clearTimeout(sweepFirst); clearInterval(sweepTimer); sweepTimer = sweepFirst = null; }
+  /* A chat left open for days would show broken photos once their 6-hour links run out, so renew the old ones quietly. */
+  var mediaTimer = null;
+  function renewMedia() { Object.keys(loadedAt).forEach(function (id) { if (loaded[id] && Date.now() - loadedAt[id] > URL_FRESH) loadHistoryAgain(id).catch(function () {}); }); }
+  function startSweep() { stopSweep(); mediaTimer = setInterval(renewMedia, 10 * 60 * 1000); document.addEventListener('visibilitychange', renewSoon); sweepFirst = setTimeout(function () { sweepFiles(0); }, 25000); sweepTimer = setInterval(function () { sweepFiles(0); }, 30 * 60 * 1000); }
+  function renewSoon() { if (document.visibilityState === 'visible') setTimeout(renewMedia, 1500); }
+  function stopSweep() { clearInterval(mediaTimer); mediaTimer = null; document.removeEventListener('visibilitychange', renewSoon); clearTimeout(sweepFirst); clearInterval(sweepTimer); sweepTimer = sweepFirst = null; }
   S.sweepFiles = function () { return sweepFiles(0); };
   S.listInvites = function () { return invites; };
   function callInviteFn(body) {
@@ -773,7 +778,7 @@
         var blob = it.file || it.blob;
         return shrink(blob, it.name || blob.name || 'photo').then(function (r) {
           var path = cid + '/' + uuid() + '-' + safeName(r.name);
-          if (it.image) urlCache[path] = it.image;
+          if (it.image) { urlCache[path] = it.image; urlAt[path] = Date.now(); }
           return uploadTo('attachments', path, r.blob).then(function () { return { path: path, name: r.name }; });
         });
       })).then(function (list) { row.payload.images = list; });

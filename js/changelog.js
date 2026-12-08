@@ -2,6 +2,9 @@
    Keep the wording friendly: this is for friends, not developers. */
 window.Concorde = window.Concorde || {};
 window.Concorde.changelog = [
+  { v: '0.21.15', d: '2026-12-08', items: [
+    'Fix: photos and files in a chat no longer turn into broken pictures after Concorde has been running for several hours. Their private links are now renewed automatically.',
+    'Fix: photos and files you send now keep their proper name and file type.' ] },
   { v: '0.21.14', d: '2026-12-05', items: [
     'Fix: in a group chat, long songs and game names no longer push the details panel off the edge. The Add people, Leave and Delete buttons stay inside it, and long lines slide so you can read them.' ] },
   { v: '0.21.13', d: '2026-11-22', items: [
