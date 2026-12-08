@@ -2,6 +2,8 @@
    Keep the wording friendly: this is for friends, not developers. */
 window.Concorde = window.Concorde || {};
 window.Concorde.changelog = [
+  { v: '0.22.1', d: '2026-12-09', items: [
+    'Fix: the What’s new list in Settings → About was blank. It is back.' ] },
   { v: '0.22.0', d: '2026-12-09', items: [
     'New: format your messages. **bold**, *italic*, ~~crossed out~~ and `code`. Select text and press Ctrl+B or Ctrl+I.',
     'New: Shift+Enter starts a new line in a message. Enter still sends.',
