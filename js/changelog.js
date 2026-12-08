@@ -2,6 +2,8 @@
    Keep the wording friendly: this is for friends, not developers. */
 window.Concorde = window.Concorde || {};
 window.Concorde.changelog = [
+  { v: '0.22.3', d: '2026-12-09', items: [
+    'Fix: when you write a long message, the message box now becomes a rounded rectangle that grows with your text, instead of a stretched pill.' ] },
   { v: '0.22.2', d: '2026-12-09', items: [
     'Fix: the What’s new list in Settings → About was squashed to nothing. The real cause was layout, and it now shows properly.' ] },
   { v: '0.22.1', d: '2026-12-09', items: [

@@ -1436,3 +1436,11 @@ a.row-item:hover, button.row-item:hover, a.row-item:focus-visible, button.row-it
 .changelog { flex: none; min-height: 160px; }
 .changelog > * { flex: none; }
 .shortcut-list { flex: none; }
+/* 0.22.3: a long message turns the pill into a rounded rectangle */
+.composer .field { transition: border-radius .15s ease; }
+.composer .field.multi { border-radius: 26px; }
+.field textarea { max-height: 220px; }
+.field textarea::-webkit-scrollbar { width: 8px; }
+.field textarea::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.field textarea::-webkit-scrollbar-thumb { background: var(--ink-3); border-radius: 8px; }
+.field textarea::-webkit-scrollbar-track { background: transparent; }

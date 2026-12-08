@@ -1664,7 +1664,7 @@
   }
 
   /* A photo, file or GIF waits in a tray above the box. Whatever you type goes with it as one message. */
-  function autoGrow(el) { if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; }
+  function autoGrow(el) { if (!el) return; el.style.height = 'auto'; var h = Math.min(el.scrollHeight, 220); el.style.height = h + 'px'; if (el.parentNode) el.parentNode.classList.toggle('multi', h > 50); }
   function sendText() {
     var input = $('#composer-input'), text = input.value.trim(), d = state.draft;
     if (!text && !d) { input.focus(); return; }
