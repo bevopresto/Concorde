@@ -49,9 +49,12 @@
     var c = calls[cid], joined = cid === joinedConv;
     if (!c && !joined) return null;
     var ppl = peopleIn(cid), sharer = null;
-    if (c) Object.keys(c.people).forEach(function (u) { if (c.people[u].sharing) sharer = pid(u); });
     var lp = room && joined ? room.localParticipant : null;
-    if (lp && lp.isScreenShareEnabled) sharer = 'you';
+    if (lp) {
+      /* In the call we go by what is really being sent right now, not the saved flag, which can go stale (the green button stuck on after a share stopped). */
+      room.remoteParticipants.forEach(function (rp) { if (rp.isScreenShareEnabled) sharer = pid(rp.identity); });
+      if (lp.isScreenShareEnabled) sharer = 'you';
+    } else if (c) Object.keys(c.people).forEach(function (u) { if (c.people[u].sharing) sharer = pid(u); });
     return {
       conversationId: cid, joined: joined, participants: ppl,
       muted: joined && lp ? !lp.isMicrophoneEnabled : false, sharingId: sharer,
@@ -493,6 +496,24 @@
       if (e && /permission|denied|abort|cancel/i.test(String(e.name || e.message))) return;   // they closed the picker
       toast('Couldn’t share your screen.');
     }).then(function () { announce(joinedConv); pushState(); });
+  };
+  /* Size, speed and bit rate of a screen share, for the little stats badge. Yours is what you send; a friend's is what you receive. */
+  var statPrev = {};
+  S.shareStats = function (id) {
+    if (!room) return Promise.resolve(null);
+    var local = id === 'you', p = local ? room.localParticipant : null;
+    if (!p) room.remoteParticipants.forEach(function (rp) { if (pid(rp.identity) === id) p = rp; });
+    var pub = p && p.getTrackPublication(LK.Track.Source.ScreenShare), t = pub && pub.track, io = t && (local ? t.sender : t.receiver);
+    if (!io || !io.getStats) return Promise.resolve(null);
+    return io.getStats().then(function (rep) {
+      var best = null;
+      rep.forEach(function (r) { if (r.type === (local ? 'outbound-rtp' : 'inbound-rtp') && (r.kind || r.mediaType) === 'video' && (!best || (r.frameWidth || 0) >= (best.frameWidth || 0))) best = r; });
+      if (!best) return null;
+      var bytes = local ? best.bytesSent : best.bytesReceived, key = (local ? 'o' : 'i') + id, prev = statPrev[key], kbps = null;
+      if (prev && best.timestamp > prev.t && bytes >= prev.b) kbps = Math.round((bytes - prev.b) * 8 / (best.timestamp - prev.t));
+      statPrev[key] = { b: bytes, t: best.timestamp };
+      return { w: best.frameWidth || 0, h: best.frameHeight || 0, fps: Math.round(best.framesPerSecond || 0), kbps: kbps, local: local, limited: best.qualityLimitationReason && best.qualityLimitationReason !== 'none' ? best.qualityLimitationReason : '' };
+    }).catch(function () { return null; });
   };
   S.stopScreenShare = function () {
     if (!room) return Promise.resolve();

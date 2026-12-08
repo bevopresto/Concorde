@@ -53,6 +53,19 @@ function createWindow() {
   win.on('closed', () => { win = null; });
   // Links to websites open in the normal browser, never inside Concorde.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('context-menu', (_e, p) => {
+    const t = [];
+    if (p.isEditable) {
+      if (p.misspelledWord) {
+        (p.dictionarySuggestions || []).slice(0, 5).forEach((w) => t.push({ label: w, click: () => win.webContents.replaceMisspelling(w) }));
+        t.push({ label: 'Add to dictionary', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' });
+      }
+      t.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
+    } else if (p.linkURL && /^https?:/i.test(p.linkURL)) {
+      t.push({ label: 'Open link in browser', click: () => shell.openExternal(p.linkURL) }, { label: 'Copy link', click: () => require('electron').clipboard.writeText(p.linkURL) });
+    } else if (p.selectionText) t.push({ role: 'copy' });
+    if (t.length) Menu.buildFromTemplate(t).popup({ window: win });
+  });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
 }
 

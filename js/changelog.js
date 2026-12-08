@@ -2,6 +2,17 @@
    Keep the wording friendly: this is for friends, not developers. */
 window.Concorde = window.Concorde || {};
 window.Concorde.changelog = [
+  { v: '0.22.0', d: '2026-12-09', items: [
+    'New: format your messages. **bold**, *italic*, ~~crossed out~~ and `code`. Select text and press Ctrl+B or Ctrl+I.',
+    'New: Shift+Enter starts a new line in a message. Enter still sends.',
+    'New: type : and a few letters (like :heart or :facep) to find any emoji, or search the emoji picker. :joy: typed in full works too.',
+    'New: soundboard volume. A slider in the soundboard and in Settings lets you turn down what you hear. It starts lower than before.',
+    'New: click the i on a shared screen to see its size, speed and bit rate.',
+    'New: right-click in the message box for Cut, Copy, Paste and spelling suggestions.',
+    'New: keyboard shortcuts. Ctrl+K search, Alt+Up/Down switch chat, Ctrl+Shift+M mute, Up edits your last message. Press Ctrl+/ to see them all.',
+    'Fix: the sign-in screen no longer says the code has 6 digits.',
+    'Fix: someone could show as Away in the chat but Offline in the side panel. They now match.',
+    'Fix: the green share button no longer stays on after a screen share has stopped.' ] },
   { v: '0.21.15', d: '2026-12-08', items: [
     'Fix: photos and files in a chat no longer turn into broken pictures after Concorde has been running for several hours. Their private links are now renewed automatically.',
     'Fix: photos and files you send now keep their proper name and file type.' ] },

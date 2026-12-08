@@ -87,7 +87,7 @@
     acc: { members: true, media: true, files: false, links: false },
     popover: null, settings: false, conversations: [],
     setTab: 'profile', dev: { mic: +store.get('dev.mic', 0), spk: +store.get('dev.spk', 0), cam: +store.get('dev.cam', 0) },
-    vol: { inp: +store.get('vol.inp', 80), out: +store.get('vol.out', 70) }, profileMode: store.get('profileMode', 'voice'),
+    vol: { inp: +store.get('vol.inp', 80), out: +store.get('vol.out', 70) }, profileMode: store.get('profileMode', 'voice'), sbVol: +store.get('sbVol', 40),
     mirror: store.get('mirror', 'on') === 'on', ptt: store.get('ptt', 'off') === 'on', pttKey: store.get('pttKey', 'V'), pttListening: false, micTest: false,
     alerts: store.get('alerts', 'on') === 'on', autoAway: store.get('autoAway', 'on') === 'on',
     editing: null, stageKey: null, stageBig: false, pip: null, seenStreams: {},
@@ -178,8 +178,8 @@
       btn = ico('plane', 'sm') + 'Send my code';
       foot = 'This is a preview. Any email works. Include “new” in it to see the new-person steps.';
     } else if (step === 'code') {
-      h = 'Check your email'; lead = 'We sent a 6-digit code to ' + esc(st.email) + '. It can take a minute to arrive.';
-      fields = '<label for="si-otp">Your code<span class="field"><input id="si-otp" class="code otp" type="text" inputmode="numeric" maxlength="9" placeholder="000 000" autocomplete="one-time-code"></span></label>';
+      h = 'Check your email'; lead = 'We sent a code to ' + esc(st.email) + '. It can take a minute to arrive.';
+      fields = '<label for="si-otp">Your code<span class="field"><input id="si-otp" class="code otp" type="text" inputmode="numeric" maxlength="12" placeholder="00000000" autocomplete="one-time-code"></span></label>';
       btn = ico('plane', 'sm') + 'Continue';
       foot = '<button type="button" class="link-btn" data-action="si-resend">Send a new code</button> · <button type="button" class="link-btn" data-action="si-back">Use a different email</button><br>This is a preview. Any 6 digits work; 000000 shows the error.';
     } else {
@@ -243,7 +243,7 @@
       '<div id="reply-slot"></div><div id="draft-slot"></div>' +
       '<div class="composer">' +
       '<button class="btn-round" data-action="attach-open" aria-label="Add a file or photo">' + ico('plus') + '</button>' +
-      '<div class="field"><input id="composer-input" type="text" placeholder="Write a message" autocomplete="off" aria-label="Message">' +
+      '<div class="field"><textarea id="composer-input" rows="1" placeholder="Write a message" autocomplete="off" spellcheck="true" aria-label="Message"></textarea>' +
       '<button class="btn-round" data-action="emoji-open" aria-label="Emoji">' + ico('smile') + '</button>' +
       '<button class="btn-round" data-action="gif-open" aria-label="GIF" style="font-size:11px;font-weight:800">GIF</button></div>' +
       '<button class="btn-round lg accent" data-action="send" aria-label="Send message">' + ico('send') + '</button></div>' +
@@ -513,7 +513,7 @@
     if (stage) {
       var fresh = !state.seenStreams[skey(stage)]; state.seenStreams[skey(stage)] = true;
       stageHTML = '<div class="stage-col"><div class="stage' + (fresh ? ' enter' : '') + (call.speakingId === stage.id && !(stage.id === 'you' && call.muted) ? ' speaking' : '') + '" data-person="' + stage.id + '" data-kind="' + stage.kind + '">' + streamArt(stage) + streamTag(stage) +
-        '<div class="stage-tools"><button class="btn-round sm" data-action="stage-big" aria-pressed="' + !!state.stageBig + '" aria-label="' + (state.stageBig ? 'Make the picture smaller' : 'Make the picture bigger') + '" title="' + (state.stageBig ? 'Smaller' : 'Bigger') + '">' + ico(state.stageBig ? 'minimize-2' : 'maximize-2', 'sm') + '</button>' +
+        (stage.kind === 'screen' && S.shareStats ? '<span class="stage-stats" id="stage-stats"' + (state.shareStats ? '' : ' hidden') + '></span>' : '') + '<div class="stage-tools">' + (stage.kind === 'screen' && S.shareStats ? '<button class="btn-round sm" data-action="stage-stats" aria-pressed="' + !!state.shareStats + '" aria-label="Show screen share details" title="Resolution and speed" style="font-size:10px;font-weight:800">i</button>' : '') + '<button class="btn-round sm" data-action="stage-big" aria-pressed="' + !!state.stageBig + '" aria-label="' + (state.stageBig ? 'Make the picture smaller' : 'Make the picture bigger') + '" title="' + (state.stageBig ? 'Smaller' : 'Bigger') + '">' + ico(state.stageBig ? 'minimize-2' : 'maximize-2', 'sm') + '</button>' +
         '<button class="btn-round sm" data-action="stage-full" aria-label="Full screen" title="Full screen (or double-click)">' + ico('maximize', 'sm') + '</button></div>' +
         (pip ? '<div class="pip' + (call.speakingId === 'you' && !call.muted ? ' speaking' : '') + '" data-person="you" data-kind="camera" tabindex="0" role="group" aria-label="Your camera. Drag or use arrow keys to move.">' + camArt(person('you'), true) + '<span class="stage-tag">You</span></div>' : '') +
         '</div>' +
@@ -537,13 +537,20 @@
       var el = $('#call-time'), cl = S.getCall(state.convId);
       if (el && cl) el.textContent = callClock(cl);
     }, 1000);
+    clearInterval(state.statsTimer);
+    var sEl = $('#stage-stats');
+    if (sEl && stage) {
+      var paintStats = function () { if (!state.shareStats) return; S.shareStats(stage.id).then(function (x) { var e2 = $('#stage-stats'); if (!e2) return; e2.textContent = x && x.w ? x.w + '\u00D7' + x.h + ' \u00B7 ' + x.fps + ' fps \u00B7 ' + (x.kbps == null ? '\u2026' : x.kbps >= 1000 ? (x.kbps / 1000).toFixed(1) + ' Mbps' : x.kbps + ' kbps') + (x.limited ? ' \u00B7 limited by ' + x.limited : '') : 'Waiting for the picture\u2026'; }); };
+      state.statsTimer = setInterval(paintStats, 1500); paintStats();
+    }
   }
 
   /* ---------- Messages ---------- */
   function snippet(m) {
     if (m.deleted) return 'Message deleted';
-    return m.type === 'image' ? (m.images && m.images.length > 1 ? m.images.length + ' photos' : 'Photo') : m.type === 'file' ? m.file.name : m.type === 'gif' ? 'GIF' : m.type === 'link' ? m.link.title : m.text;
+    return m.type === 'image' ? (m.images && m.images.length > 1 ? m.images.length + ' photos' : 'Photo') : m.type === 'file' ? m.file.name : m.type === 'gif' ? 'GIF' : m.type === 'link' ? m.link.title : plainFmt(m.text);
   }
+  function plainFmt(t) { return String(t || '').replace(/\*\*(\S[^\n]*?\S|\S)\*\*/g, '$1').replace(/(^|[^\w*])\*([^*\s][^*\n]*?|[^*\s])\*(?![\w*])/g, '$1$2').replace(/~~(\S[^\n]*?\S|\S)~~/g, '$1').replace(/`([^`\n]+)`/g, '$1'); }
   /* @names inside messages become small chips. A mention of you (or @everyone) is highlighted more strongly. */
   function mentionize(raw) {
     var me = S.getCurrentUser().name, names = Object.keys(C.data.people).map(function (id) { return C.data.people[id].name; }).concat('everyone');
@@ -556,28 +563,50 @@
   /* Custom emoji: :name: turns into the picture the owner uploaded. Unknown names stay as plain text. */
   function cemojiUrl(name) { var l = S.customEmoji ? S.customEmoji() : []; for (var i = 0; i < l.length; i++) if (l[i].name === name) return l[i].url; return null; }
   var UNI_EMOJI = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*)/gu;
+  /* :name: becomes a custom emoji if the owner made one, otherwise a normal emoji (:joy: :thumbsup:). Unknown names stay as text. */
+  var SHORT = null;
+  function shortcodes() {
+    if (SHORT) return SHORT; SHORT = {};
+    (C.emojiNames || []).forEach(function (r) { r[1].split(' ').forEach(function (n) { if (n && !SHORT[n]) SHORT[n] = r[0]; }); });
+    return SHORT;
+  }
   function emojify(html) {
-    return html.replace(/:([a-z0-9_]{2,24}):/g, function (all, n) { var u = cemojiUrl(n); return u ? '<img class="cemoji" src="' + esc(u) + '" alt=":' + n + ':" title=":' + n + ':">' : all; })
+    return html.replace(/:([a-z0-9_+\-]{1,40}):/g, function (all, n) { var u = cemojiUrl(n); if (u) return '<img class="cemoji" src="' + esc(u) + '" alt=":' + n + ':" title=":' + n + ':">'; return shortcodes()[n] || all; })
       .replace(UNI_EMOJI, '<span class="em">$&</span>');
   }
+  /* **bold**  *italic* or _italic_  ~~crossed out~~  `code`. The marks are swapped for private characters first so emoji and @names are not disturbed. */
+  function fmtMarks(t) {
+    return String(t).split(/(`[^`\n]+`)/).map(function (p, i) {
+      if (i % 2) return '\uE004' + p.slice(1, -1) + '\uE005';
+      return p.replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '\uE000$1\uE001')
+        .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1\uE002$2\uE003')
+        .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w])/g, '$1\uE002$2\uE003')
+        .replace(/~~(?=\S)([^\n]*?\S)~~/g, '\uE006$1\uE007');
+    }).join('');
+  }
+  function fmtTags(h) {
+    return h.replace(/\uE000/g, '<b>').replace(/\uE001/g, '</b>').replace(/\uE002/g, '<i>').replace(/\uE003/g, '</i>')
+      .replace(/\uE004/g, '<code class="msg-code">').replace(/\uE005/g, '</code>').replace(/\uE006/g, '<s>').replace(/\uE007/g, '</s>');
+  }
+  function fmtSeg(t) { return fmtTags(emojify(mentionize(fmtMarks(t)))); }
   /* A message that is only emoji (up to 10) gets the big, bubble-less look. Returns how many, or 0. */
   function emojiOnlyCount(m) {
     if (!m || m.type !== 'text' || m.replyTo || m.deleted || !m.text || ytIdOf(m.text)) return 0;
-    var n = 0, rest = String(m.text).replace(/:([a-z0-9_]{2,24}):/g, function (all, nm) { if (cemojiUrl(nm)) { n++; return ''; } return all; }).replace(UNI_EMOJI, function () { n++; return ''; });
+    var n = 0, rest = String(m.text).replace(/:([a-z0-9_+\-]{1,40}):/g, function (all, nm) { if (cemojiUrl(nm) || shortcodes()[nm]) { n++; return ''; } return all; }).replace(UNI_EMOJI, function () { n++; return ''; });
     return rest.trim() === '' && n >= 1 && n <= 10 ? n : 0;
   }
   function emojiHtml(e) { var m = /^:([a-z0-9_]{2,24}):$/.exec(e); if (m) { var u = cemojiUrl(m[1]); if (u) return '<img class="cemoji" src="' + esc(u) + '" alt="' + e + '" title="' + e + '">'; } return '<span class="re">' + esc(e) + '</span>'; }
   /* Links become clickable (they open in your normal browser). noLinks keeps plain text, for banners. */
   function richText(t, noLinks) {
-    t = String(t || ''); if (noLinks) return emojify(mentionize(t));
+    t = String(t || ''); if (noLinks) return fmtSeg(t);
     var out = '', last = 0, m, re = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
     while ((m = re.exec(t))) {
       var url = m[0], trail = '';
       while (/[.,;:!?'"\]]$/.test(url) || (/\)$/.test(url) && url.split('(').length < url.split(')').length)) { trail = url.slice(-1) + trail; url = url.slice(0, -1); }
-      out += emojify(mentionize(t.slice(last, m.index))) + '<a class="msg-link" href="' + esc(/^www\./i.test(url) ? 'https://' + url : url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' + esc(trail);
+      out += fmtSeg(t.slice(last, m.index)) + '<a class="msg-link" href="' + esc(/^www\./i.test(url) ? 'https://' + url : url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' + esc(trail);
       last = m.index + m[0].length;
     }
-    return out + emojify(mentionize(t.slice(last)));
+    return out + fmtSeg(t.slice(last));
   }
   /* YouTube links get a small player card under the message. Press play and the video loads in place. */
   function ytIdOf(t) {
@@ -591,7 +620,7 @@
   }
   function imagesOf(m) { return m.images && m.images.length ? m.images : [{ scene: m.scene, image: m.image, name: m.name }]; }
   function msgContent(m) {
-    var out = '', text = m.text ? '<span>' + richText(m.text) + '</span>' : '';
+    var out = '', text = m.text ? '<span class="mt">' + richText(m.text) + '</span>' : '';
     if (m.type === 'text') return text + ytCard(m.text);
     if (m.type === 'image') {
       var list = imagesOf(m);
@@ -654,8 +683,8 @@
     if (near) box.scrollTop = box.scrollHeight;
   }
   function editBox(m) {
-    return '<span class="edit-inline"><input id="edit-input" type="text" value="' + esc(m.text) + '" aria-label="Edit message" autocomplete="off">' +
-      '<span class="edit-hint">Enter to save · Esc to cancel</span><span class="edit-btns"><button class="btn-pill quiet" data-action="edit-msg-cancel">Cancel</button><button class="btn-pill" data-action="edit-msg-save">Save</button></span></span>';
+    return '<span class="edit-inline"><textarea id="edit-input" rows="1" aria-label="Edit message" autocomplete="off">' + esc(m.text) + '</textarea>' +
+      '<span class="edit-hint">Enter to save · Shift+Enter for a new line · Esc to cancel</span><span class="edit-btns"><button class="btn-pill quiet" data-action="edit-msg-cancel">Cancel</button><button class="btn-pill" data-action="edit-msg-save">Save</button></span></span>';
   }
   /* "Ben, Plushpants and you reacted" for the hover note on a reaction. */
   function reactWho(r) {
@@ -808,12 +837,18 @@
       gifs.busy = false; gifs.err = e && e.code === 'not_set_up' ? 'GIF search is not set up yet. Ask the owner to finish the GIPHY step.' : e && e.code === 'busy' ? 'GIF search is busy right now. Try again in a minute.' : 'Couldn’t load GIFs. Check your connection and try again.'; paintGifs();
     });
   }
+  function emojiBody(q) {
+    q = (q || '').trim().toLowerCase();
+    if (!q) return customEmojiHTML('emoji-pick') + EMOJI_SETS.map(function (g) { return '<h4 class="emoji-h">' + g[0] + '</h4>' + g[1].map(function (e) { return '<button data-action="emoji-pick" data-emoji="' + e + '" aria-label="' + e + '">' + e + '</button>'; }).join(''); }).join('');
+    var r = emojiMatches(q, 96);
+    return r.length ? r.map(function (o) { return o.url ? '<button data-action="emoji-pick" data-emoji=":' + esc(o.name) + ':" aria-label=":' + esc(o.name) + ':" title=":' + esc(o.name) + ':"><img class="cemoji" src="' + esc(o.url) + '" alt=""></button>' : '<button data-action="emoji-pick" data-emoji="' + o.glyph + '" aria-label="' + esc(o.name) + '" title=":' + esc(o.name) + ':">' + o.glyph + '</button>'; }).join('') : '<p class="gif-empty">No emoji match that.</p>';
+  }
   function renderPopover() {
     var slot = $('#popover-slot'), p = state.popover;
     if (!slot) return;
     if (!p) { slot.innerHTML = ''; return; }
     if (p.type === 'emoji') {
-      slot.innerHTML = '<div class="popover emoji' + (state.emojiManage ? ' manage' : '') + '" role="dialog" aria-label="Emoji">' + customEmojiHTML('emoji-pick') + EMOJI_SETS.map(function (g) { return '<h4 class="emoji-h">' + g[0] + '</h4>' + g[1].map(function (e) { return '<button data-action="emoji-pick" data-emoji="' + e + '" aria-label="' + e + '">' + e + '</button>'; }).join(''); }).join('') + '</div>';
+      slot.innerHTML = '<div class="popover emoji' + (state.emojiManage ? ' manage' : '') + '" role="dialog" aria-label="Emoji"><label class="field emoji-find" for="emoji-q">' + ico('search', 'sm') + '<input id="emoji-q" type="search" placeholder="Search emoji, like heart or pizza" autocomplete="off"></label><div id="emoji-body">' + emojiBody('') + '</div></div>';
     } else if (p.type === 'gif') {
       if (!gifs.tab) gifs.tab = ((S.libraryGifs && S.libraryGifs().length) || (S.isOwner && S.isOwner())) ? 'lib' : 'giphy';
       var lib = gifs.tab === 'lib';
@@ -869,7 +904,7 @@
   function renderSbPop() {
     var pop = overlay.querySelector('.sb-pop'), owner = S.isOwner && S.isOwner(), list = S.sounds ? S.sounds() : [];
     if (!pop) { if (!sb.anchor) return; pop = document.createElement('div'); pop.className = 'popover react-pop sb-pop'; pop.dataset.popover = 'react'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Soundboard'); overlay.appendChild(pop); }
-    var h = '<h4 class="emoji-h">Soundboard · everyone in the call hears it</h4>';
+    var h = '<h4 class="emoji-h">Soundboard · everyone in the call hears it</h4><label class="sb-vol"><span>' + ico('volume-2', 'sm') + ' Your soundboard volume</span><input class="rng" type="range" min="0" max="100" value="' + state.sbVol + '" data-sbvol="1" aria-label="Soundboard volume (only for you)"></label>';
     h += list.length ? '<div class="sb-grid">' + list.map(function (c) { return '<span class="sb-item"><button class="sb-clip" data-action="sb-play" data-id="' + c.id + '" aria-label="Play ' + esc(c.name) + '"><span class="sb-em">' + esc(c.emoji) + '</span><span class="sb-nm">' + esc(c.name) + '</span></button>' + (owner && sb.manage ? '<button class="cx" data-action="sb-remove" data-id="' + c.id + '" aria-label="Remove ' + esc(c.name) + '">×</button>' : '') + '</span>'; }).join('') + '</div>'
       : '<p class="gif-empty">' + (owner ? 'No sounds yet. Add one below, or manage them all in Settings → Library.' : 'No sounds yet. The owner can add some.') + '</p>';
     if (owner) {
@@ -886,7 +921,7 @@
   function playUrl(url) {
     if (!url) return;
     playing.forEach(function (p) { if (p._url === url) p.pause(); }); playing = playing.filter(function (p) { return p._url !== url; });
-    try { var a = new Audio(url); a._url = url; a.volume = 0.85; playing.push(a); a.onended = a.onerror = function () { playing = playing.filter(function (x) { return x !== a; }); }; a.play().catch(function () {}); if (playing.length > 4) { var o = playing.shift(); o.pause(); } } catch (e) {}
+    try { var a = new Audio(url); a._url = url; a.volume = state.sbVol / 100; playing.push(a); a.onended = a.onerror = function () { playing = playing.filter(function (x) { return x !== a; }); }; a.play().catch(function () {}); if (playing.length > 4) { var o = playing.shift(); o.pause(); } } catch (e) {}
   }
   function clipById(id) { return (S.sounds ? S.sounds() : []).filter(function (c) { return c.id === id; })[0]; }
   function playClip(id) {
@@ -1158,10 +1193,14 @@
   }
   function actRefresh() { var n = document.getElementById('act-now'); if (n) n.textContent = actNowText(); var dg = document.getElementById('act-diag'); if (dg) dg.textContent = actDiagText(); var p = document.getElementById('now-playing'); if (p) p.innerHTML = nowPlayingHTML(); meNowPaint(); }
   function actApply() { if (C.activity && C.activity.configure) C.activity.configure(); actRefresh(); }
+  var MAC = /Mac/i.test(navigator.platform || ''), CTRL = MAC ? '\u2318' : 'Ctrl';
+  var SHORTCUTS = [['Enter', 'Send the message'], ['Shift + Enter', 'New line in a message'], [CTRL + ' + K', 'Jump to search'], ['Alt + \u2191 / \u2193', 'Previous or next chat'], ['\u2191 (empty box)', 'Edit your last message'],
+    [CTRL + ' + Shift + M', 'Mute or unmute your microphone in a call'], [CTRL + ' + B / I', 'Bold or italic the selected text'], [':name', 'Find an emoji, for example :heart'], [CTRL + ' + / or ' + CTRL + ' + ,', 'Open this list'], ['Esc', 'Close a window, or cancel a reply or edit']];
   function aboutHTML() {
     var v = C.version, log = C.changelog || [];
     var date = function (d) { return new Date(d + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }); };
     return '<h2>About</h2><div class="set-section about-ver"><strong>Concorde ' + esc(v.number) + '</strong><span>Released ' + esc(date(v.date)) + '</span>' + updateRowHTML() + '</div>' +
+      '<h3 class="lb-h">Keyboard shortcuts</h3><div class="shortcut-list">' + SHORTCUTS.map(function (r) { return '<kbd>' + esc(r[0]) + '</kbd><span>' + esc(r[1]) + '</span>'; }).join('') + '</div>' +
       '<h3 class="lb-h">What’s new</h3><div class="changelog" tabindex="0" role="region" aria-label="Change log">' + log.map(function (e) {
         return '<section class="cl-entry"><h4>' + esc(e.v) + ' <span>' + esc(date(e.d)) + '</span></h4><ul>' + e.items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul></section>';
       }).join('') + '</div>';
@@ -1190,6 +1229,7 @@
         '<div class="grid2">' + selectHTML('mic') + selectHTML('spk') + '</div>' +
         '<div class="grid2"><label class="vol"><span class="name-label">Input volume</span><input class="rng" type="range" min="0" max="100" value="' + state.vol.inp + '" data-vol="inp" aria-label="Input volume"></label>' +
         '<label class="vol"><span class="name-label">Output volume</span><input class="rng" type="range" min="0" max="100" value="' + state.vol.out + '" data-vol="out" aria-label="Output volume"></label></div>' +
+        '<label class="vol"><span class="name-label">Soundboard volume (only what you hear)</span><input class="rng" type="range" min="0" max="100" value="' + state.sbVol + '" data-sbvol="1" aria-label="Soundboard volume"></label>' +
         '<div class="mic-test"><button class="btn-pill quiet" data-action="mic-test">' + ico('mic', 'sm') + '<span id="mic-test-label">' + (state.micTest ? 'Stop test' : 'Test microphone') + '</span></button>' +
         '<div class="meter" id="meter" aria-hidden="true">' + new Array(21).join('<i></i>') + '</div></div>' +
         (liveHW() ? switchRow('Hear myself', 'Plays your microphone through your speakers while you test. Use headphones, or it will echo.', 'toggle-hear', !!state.hearSelf) : '') +
@@ -1445,15 +1485,34 @@
   function updateMention() {
     var input = $('#composer-input'); if (!input) return;
     var upto = input.value.slice(0, input.selectionStart), m = /(^|\s)@(\w*)$/.exec(upto);
-    if (!m) { closeMention(); return; }
+    if (!m) { updateEmojiSuggest(upto); return; }
     var opts = mentionOptions(m[2]);
     if (!opts.length) { closeMention(); return; }
     var keep = state.mention && state.mention.query === m[2] ? state.mention.i : 0;
     state.mention = { query: m[2], start: upto.length - m[2].length - 1, opts: opts, i: Math.min(keep, opts.length - 1) };
     paintMention();
   }
+  /* Typing :fac shows matching emoji. Enter or Tab puts the emoji in. */
+  function emojiMatches(q, limit) {
+    q = q.toLowerCase(); var out = [], seen = {};
+    (S.customEmoji ? S.customEmoji() : []).forEach(function (e) { if (e.name.toLowerCase().indexOf(q) !== -1) out.push({ id: ':' + e.name + ':', name: e.name, url: e.url, ins: ':' + e.name + ': ' }); });
+    var rank = function (r) { var ns = r[1].split(' '), best = 9e3; ns.forEach(function (n) { var k = n === q ? 0 : n.indexOf(q) === 0 ? 1000 + n.length : n.indexOf(q) !== -1 ? 2000 + n.length : 9e3; if (k < best) best = k; }); if (best < 9e3) return best; return r[2].split(' ').some(function (t) { return t.indexOf(q) === 0; }) ? 3000 : 9e3; };
+    (C.emojiNames || []).map(function (r) { return [rank(r), r]; }).filter(function (x) { return x[0] < 9e3; }).sort(function (a, b) { return a[0] - b[0]; }).forEach(function (x) { if (!seen[x[1][0]]) { seen[x[1][0]] = 1; out.push({ id: x[1][0], name: x[1][1].split(' ')[0], glyph: x[1][0], ins: x[1][0] }); } });
+    return out.slice(0, limit || 8);
+  }
+  function updateEmojiSuggest(upto) {
+    var m = /(^|\s):([a-z0-9_+\-]{2,})$/i.exec(upto);
+    var opts = m ? emojiMatches(m[2], 8) : [];
+    if (!opts.length) { closeMention(); return; }
+    var keep = state.mention && state.mention.emoji && state.mention.query === m[2] ? state.mention.i : 0;
+    state.mention = { emoji: true, query: m[2], start: upto.length - m[2].length - 1, opts: opts, i: Math.min(keep, opts.length - 1) };
+    paintMention();
+  }
   function paintMention() {
     var mt = state.mention, slot = $('#popover-slot'); if (!mt || !slot) return;
+    if (mt.emoji) { slot.innerHTML = '<div class="popover mention-pop" role="listbox" aria-label="Emoji suggestions">' + mt.opts.map(function (o, i) {
+      return '<div class="mention-opt" role="option" aria-selected="' + (i === mt.i) + '" data-action="mention-pick" data-i="' + i + '"><span class="sug-em">' + (o.url ? '<img class="cemoji" src="' + esc(o.url) + '" alt="">' : o.glyph) + '</span><span><b>:' + esc(o.name) + ':</b></span></div>';
+    }).join('') + '</div>'; return; }
     slot.innerHTML = '<div class="popover mention-pop" role="listbox" aria-label="Mention someone">' + mt.opts.map(function (o, i) {
       var av = o.p ? avatar(o.p, 34) : '<span class="avatar every" style="--s:34px">' + ico('users', 'sm') + '</span>';
       return '<div class="mention-opt" role="option" aria-selected="' + (i === mt.i) + '" data-action="mention-pick" data-i="' + i + '">' + av + '<span><b>' + esc(o.name) + '</b><i>' + esc(o.sub) + '</i></span></div>';
@@ -1462,8 +1521,8 @@
   function closeMention() { if (state.mention) { state.mention = null; if (!state.popover) { var s = $('#popover-slot'); if (s) s.innerHTML = ''; } } }
   function pickMention(i) {
     var mt = state.mention, input = $('#composer-input'); if (!mt || !input) return;
-    var o = mt.opts[i], end = input.selectionStart, ins = '@' + o.name + ' ';
-    input.value = input.value.slice(0, mt.start) + ins + input.value.slice(end);
+    var o = mt.opts[i], end = input.selectionStart, ins = mt.emoji ? o.ins : '@' + o.name + ' ';
+    input.value = input.value.slice(0, mt.start) + ins + input.value.slice(end); autoGrow(input);
     var pos = mt.start + ins.length; input.setSelectionRange(pos, pos); closeMention(); input.focus();
   }
   var bannerEl = null, bannerTimer = null;
@@ -1605,19 +1664,20 @@
   }
 
   /* A photo, file or GIF waits in a tray above the box. Whatever you type goes with it as one message. */
+  function autoGrow(el) { if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; }
   function sendText() {
     var input = $('#composer-input'), text = input.value.trim(), d = state.draft;
     if (!text && !d) { input.focus(); return; }
     var payload;
     var fxm = !d && /^\/(confetti|fireworks|hearts)\b\s*([\s\S]*)$/i.exec(text);
-    if (fxm) { input.value = ''; closeMention(); sendEffect(fxm[1].toLowerCase(), fxm[2].trim()); return; }
+    if (fxm) { input.value = ''; autoGrow(input); closeMention(); sendEffect(fxm[1].toLowerCase(), fxm[2].trim()); return; }
     if (!d) payload = { type: 'text', text: text, replyTo: state.replyTo };
     else if (d.kind === 'image') {
       payload = d.items.length > 1 ? { type: 'image', text: text, image: d.items[0].image, images: d.items.map(function (x) { return { image: x.image, name: x.name, file: x.file }; }) } : { type: 'image', text: text, image: d.items[0].image, name: d.items[0].name, file: d.items[0].file };
       payload.replyTo = state.replyTo;
     } else if (d.kind === 'file') payload = { type: 'file', text: text, file: d.file, replyTo: state.replyTo };
     else payload = { type: 'gif', text: text, gif: d.gif, replyTo: state.replyTo };
-    input.value = ''; state.replyTo = null; state.draft = null; closeMention(); closePopovers(); renderReply(); renderDraft(); chime('send');
+    input.value = ''; autoGrow(input); state.replyTo = null; state.draft = null; closeMention(); closePopovers(); renderReply(); renderDraft(); chime('send');
     S.sendMessage(state.convId, payload);
   }
   function renderDraft() {
@@ -1728,6 +1788,7 @@
         var order = ['chiroben', 'plushpants', 'kid']; state.simN = ((state.simN || 0) + 1) % order.length;
         setTimeout(function () { S.simulateIncoming(order[state.simN], t.dataset.kind); }, 350); break;
       }
+      case 'stage-stats': state.shareStats = !state.shareStats; renderCall(); break;
       case 'toggle-mute': var cl = S.getCall(state.convId); S.setMuted(!cl.muted); break;
       case 'reply': state.replyTo = t.dataset.id; renderReply(); $('#composer-input').focus(); break;
       case 'cancel-reply': state.replyTo = null; renderReply(); break;
@@ -1873,8 +1934,10 @@
   document.addEventListener('mousedown', function (ev) { if (ev.target.closest && ev.target.closest('.mention-opt')) ev.preventDefault(); });
   document.addEventListener('input', function (ev) {
     if (ev.target.id === 'search') { state.query = ev.target.value; renderList(); }
+    if (ev.target.dataset && ev.target.dataset.sbvol) { state.sbVol = +ev.target.value; store.set('sbVol', ev.target.value); playing.forEach(function (a) { a.volume = state.sbVol / 100; }); return; }
     if (ev.target.dataset && ev.target.dataset.vol) { state.vol[ev.target.dataset.vol] = +ev.target.value; store.set('vol.' + ev.target.dataset.vol, ev.target.value); var hwv = liveHW(); if (hwv) { if (ev.target.dataset.vol === 'inp') hwv.setInputVolume(+ev.target.value); else { hwv.setOutputVolume(+ev.target.value); hwv.ping(); } } }
-    if (ev.target.id === 'composer-input') { updateMention(); if (S.sendTyping && state.convId && ev.target.value) S.sendTyping(state.convId); }
+    if (ev.target.id === 'emoji-q') { var eb = $('#emoji-body'); if (eb) eb.innerHTML = emojiBody(ev.target.value); return; }
+    if (ev.target.id === 'composer-input') { autoGrow(ev.target); updateMention(); if (S.sendTyping && state.convId && ev.target.value) S.sendTyping(state.convId); }
   });
   document.addEventListener('keydown', function (ev) {
     if (state.pttListening) {
@@ -1899,7 +1962,7 @@
       if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); pickMention(mt.i); return; }
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMention(); return; }
     }
-    if (ev.key === 'Enter' && ev.target.id === 'composer-input') { ev.preventDefault(); sendText(); }
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target.id === 'composer-input') { ev.preventDefault(); sendText(); }
     if (ev.key === 'Escape' && ev.target.id === 'search' && state.query) { ev.preventDefault(); ev.stopPropagation(); state.query = ''; ev.target.value = ''; renderList(); return; }
     if (ev.key === 'ArrowDown' && ev.target.id === 'search' && state.query) { var h0 = $('#conv-list .hit'); if (h0) { ev.preventDefault(); h0.focus(); } }
     if (ev.key === 'Escape') {
@@ -1993,7 +2056,7 @@
   S.on('typing', syncTyping);
   S.on('ring', function () { if (state.screen === 'app') renderRing(); });
   S.on('update', function () { repaintAbout(); });
-  S.on('conversations', function () { if (state.screen === 'app' && state.convId && !currentConv() && state.conversations.length) { openConversation(state.conversations[0].id); } if (state.screen === 'app') { renderList(); if ($('#me-card')) renderMe(); if ($('#chat-head') && currentConv()) renderHead(); } });
+  S.on('conversations', function () { if (state.screen === 'app' && state.convId && !currentConv() && state.conversations.length) { openConversation(state.conversations[0].id); } if (state.screen === 'app') { renderList(); if ($('#me-card')) renderMe(); if ($('#chat-head') && currentConv()) renderHead(); if (state.detailsOpen && $('#details')) renderDetails(); } });
   S.on('call', function (e) {
     if (state.screen === 'app' && e && e.joined && e.conversationId !== state.convId && (e.focus || /^(chiroben|plushpants|kid)$/.test(e.conversationId))) { chime('join'); openConversation(e.conversationId); return; }
     if (state.screen !== 'app' || e.conversationId !== state.convId) { renderList(); return; }
